@@ -15,11 +15,22 @@ payload.json の形式:
 - config.json に居ない新生徒は flag "🌍"・slug空 で自動追加（build_quiz.py が slug を採番）
 - macOSのNFDファイル名対策で台帳キーは常にNFC正規化
 """
-import json, sys, unicodedata, pathlib
+import json, sys, unicodedata, pathlib, os, tempfile
 
 ROOT = pathlib.Path(__file__).parent
 LESSONS = pathlib.Path("/Users/yuki/Library/Mobile Documents/iCloud~md~obsidian/Documents/ClaudeVault/notes/lessons")
 LEDGER = ROOT / "data" / "processed_lessons.json"
+
+
+def atomic_write_json(path, obj, **kw):
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(obj, f, **kw)
+        os.replace(tmp, path)
+    except Exception:
+        os.unlink(tmp)
+        raise
 
 
 def nfc(s):
@@ -31,7 +42,7 @@ def load_ledger():
 
 
 def save_ledger(led):
-    json.dump(led, open(LEDGER, "w"), ensure_ascii=False, indent=1, sort_keys=True)
+    atomic_write_json(LEDGER, led, ensure_ascii=False, indent=1, sort_keys=True)
 
 
 def lesson_files():
@@ -84,14 +95,14 @@ def main():
         data["items"].append({"ja": nfc(it["ja"]), "yomi": nfc(it.get("yomi")),
                               "en": it["en"].strip(), "d": it.get("d"), "src": src})
         added += 1
-    json.dump(data, open(data_path, "w"), ensure_ascii=False, indent=1)
+    atomic_write_json(data_path, data, ensure_ascii=False, indent=1)
 
     cfg_path = ROOT / "config.json"
     cfg = json.load(open(cfg_path))
     new_student = key not in cfg["students"]
     if new_student:
         cfg["students"][key] = {"flag": "🌍", "slug": ""}
-        json.dump(cfg, open(cfg_path, "w"), ensure_ascii=False, indent=2)
+        atomic_write_json(cfg_path, cfg, ensure_ascii=False, indent=2)
 
     led[src] = f"merged:+{added}"
     save_ledger(led)

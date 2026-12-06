@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
 """data/{student}.json + config.json + template.html → docs/{slug}/index.html（GitHub Pages用）"""
-import json, secrets, datetime, pathlib, html
+import json, secrets, datetime, pathlib, html, os, tempfile
 
 ROOT = pathlib.Path(__file__).parent
 MIN_ITEMS = 4  # 4択が成立する最低語数
+
+
+def atomic_write_json(path, obj, **kw):
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(obj, f, **kw)
+        os.replace(tmp, path)
+    except Exception:
+        os.unlink(tmp)
+        raise
 
 
 def build():
@@ -44,7 +55,7 @@ def build():
         url = f"{cfg['base_url'].rstrip('/')}/{s['slug']}/" if cfg["base_url"] else f"docs/{s['slug']}/"
         rows.append((student, len(items), url))
 
-    json.dump(cfg, open(cfg_path, "w"), ensure_ascii=False, indent=2)
+    atomic_write_json(cfg_path, cfg, ensure_ascii=False, indent=2)
 
     print(f"built {len(rows)} quiz pages ({build_stamp})")
     for st, n, url in rows:

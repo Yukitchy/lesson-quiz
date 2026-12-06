@@ -51,6 +51,25 @@ if ! echo "$FRONT_URL" | grep -q "$DOC_ID"; then
   exit 3
 fi
 
+# 2.6) 冪等ガード: 先頭3行を選択コピーし、既に挿入済みなら二重挿入せず終了
+osascript <<'APPLESCRIPT' || exit 1
+tell application "System Events"
+  key code 126 using {command down} -- 先頭へ
+  delay 0.5
+  key code 125 using {shift down} -- Shift+Down ×3
+  key code 125 using {shift down}
+  key code 125 using {shift down}
+  keystroke "c" using {command down}
+  delay 1
+  key code 123 -- 左矢印で選択解除（先頭に戻す）
+end tell
+APPLESCRIPT
+PRECHECK=$(pbpaste | head -c 400)
+if echo "$PRECHECK" | grep -q "Vocabulary Quiz"; then
+  echo "ALREADY_INSERTED: $STUDENT"
+  exit 0
+fi
+
 # 3) 文頭へ移動して貼り付け
 osascript <<'APPLESCRIPT' || exit 1
 tell application "System Events"
